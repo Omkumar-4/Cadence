@@ -1,0 +1,6 @@
+{
+  "name": "Cadence",
+  "description": "Sleek dark focus-studio work scheduler with a voice-enabled AI personal assistant, automatic schedule edits with undo, cloud sync, and multi-channel reminders.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

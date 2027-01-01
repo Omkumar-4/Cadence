@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "ScheduleEvent": {
+      "title": "ScheduleEvent",
+      "description": "A user-scheduled work block synced to Cloud Firestore with reminder and PA metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated user UID owning this work block.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise name of the scheduled work block.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO local date YYYY-MM-DD.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "startTime": {
+          "type": "string",
+          "description": "24-hour local start time HH:mm.",
+          "pattern": "^\\d{2}:\\d{2}$",
+          "maxLength": 5
+        },
+        "endTime": {
+          "type": "string",
+          "description": "24-hour local end time HH:mm.",
+          "pattern": "^\\d{2}:\\d{2}$",
+          "maxLength": 5
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Deep Work", "Meeting", "Admin", "Personal", "Break"],
+          "maxLength": 24
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "maxLength": 12
+        },
+        "status": {
+          "type": "string",
+          "enum": ["scheduled", "completed", "missed"],
+          "maxLength": 16
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "reminderMinutes": {
+          "type": "integer",
+          "description": "Minutes before startTime to trigger reminder alert (-1 disables)."
+        },
+        "snoozedUntil": {
+          "type": "string",
+          "description": "Optional ISO timestamp when snoozed alert should re-fire.",
+          "maxLength": 40
+        },
+        "notifiedKey": {
+          "type": "string",
+          "description": "Deduplication key for last fired reminder (date_startTime_offset).",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "enum": ["user", "pa"],
+          "maxLength": 8
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "date",
+        "startTime",
+        "endTime",
+        "category",
+        "priority",
+        "status",
+        "notes",
+        "reminderMinutes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PaMessage": {
+      "title": "PaMessage",
+      "description": "A turn in the user's conversation with the AI personal assistant.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "maxLength": 16
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "source": {
+          "type": "string",
+          "enum": ["voice", "text", "voice-note"],
+          "maxLength": 16
+        },
+        "actionCount": {
+          "type": "integer",
+          "description": "Number of automatic schedule mutations performed on this turn."
+        },
+        "actionSummary": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "role",
+        "text",
+        "source",
+        "createdAt"
+      ]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user private scheduling, reminder, chime, and voice PA preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "workingHoursStart": {
+          "type": "string",
+          "pattern": "^\\d{2}:\\d{2}$",
+          "maxLength": 5
+        },
+        "workingHoursEnd": {
+          "type": "string",
+          "pattern": "^\\d{2}:\\d{2}$",
+          "maxLength": 5
+        },
+        "defaultReminderMinutes": {
+          "type": "integer"
+        },
+        "browserNotificationsEnabled": {
+          "type": "boolean"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "chimeTone": {
+          "type": "string",
+          "enum": ["glass", "bell", "pulse"],
+          "maxLength": 12
+        },
+        "autoSpeakReplies": {
+          "type": "boolean"
+        },
+        "paVoiceName": {
+          "type": "string",
+          "enum": ["Kore", "Zephyr", "Puck", "Charon", "Fenrir"],
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "timezone",
+        "workingHoursStart",
+        "workingHoursEnd",
+        "defaultReminderMinutes",
+        "browserNotificationsEnabled",
+        "soundEnabled",
+        "chimeTone",
+        "autoSpeakReplies",
+        "paVoiceName",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/events/{eventId}": {
+      "schema": {
+        "$ref": "#/entities/ScheduleEvent"
+      },
+      "description": "Private scheduled work blocks belonging strictly to userId."
+    },
+    "/users/{userId}/messages/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/PaMessage"
+      },
+      "description": "Private AI PA conversation turns belonging strictly to userId."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/UserSettings"
+      },
+      "description": "Private user scheduling, notification, chime, and voice PA preferences."
+    }
+  }
+}

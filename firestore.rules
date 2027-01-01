@@ -1,0 +1,185 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDateStr(v) {
+      return v is string && v.size() == 10 && v.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTimeStr(v) {
+      return v is string && v.size() == 5 && v.matches('^\\d{2}:\\d{2}$');
+    }
+
+    function isValidEvent(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'date', 'startTime', 'endTime',
+          'category', 'priority', 'status', 'notes',
+          'reminderMinutes', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'date', 'startTime', 'endTime',
+          'category', 'priority', 'status', 'notes',
+          'reminderMinutes', 'snoozedUntil', 'notifiedKey',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && isValidDateStr(data.date)
+        && isValidTimeStr(data.startTime)
+        && isValidTimeStr(data.endTime)
+        && data.category is string && data.category in ['Deep Work', 'Meeting', 'Admin', 'Personal', 'Break']
+        && data.priority is string && data.priority in ['low', 'medium', 'high']
+        && data.status is string && data.status in ['scheduled', 'completed', 'missed']
+        && data.notes is string && data.notes.size() <= 1000
+        && data.reminderMinutes is int && data.reminderMinutes >= -1 && data.reminderMinutes <= 180
+        && data.createdBy is string && data.createdBy in ['user', 'pa']
+        && (!('snoozedUntil' in data) || (data.snoozedUntil is string && data.snoozedUntil.size() <= 40))
+        && (!('notifiedKey' in data) || (data.notifiedKey is string && data.notifiedKey.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'source', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'source', 'actionCount', 'actionSummary', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.role is string && data.role in ['user', 'assistant']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 4000
+        && data.source is string && data.source in ['voice', 'text', 'voice-note']
+        && (!('actionCount' in data) || (data.actionCount is int && data.actionCount >= 0 && data.actionCount <= 50))
+        && (!('actionSummary' in data) || (data.actionSummary is string && data.actionSummary.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'timezone', 'workingHoursStart',
+          'workingHoursEnd', 'defaultReminderMinutes', 'browserNotificationsEnabled',
+          'soundEnabled', 'chimeTone', 'autoSpeakReplies', 'paVoiceName', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'timezone', 'workingHoursStart',
+          'workingHoursEnd', 'defaultReminderMinutes', 'browserNotificationsEnabled',
+          'soundEnabled', 'chimeTone', 'autoSpeakReplies', 'paVoiceName', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && isValidTimeStr(data.workingHoursStart)
+        && isValidTimeStr(data.workingHoursEnd)
+        && data.defaultReminderMinutes is int && data.defaultReminderMinutes >= -1 && data.defaultReminderMinutes <= 180
+        && data.browserNotificationsEnabled is bool
+        && data.soundEnabled is bool
+        && data.chimeTone is string && data.chimeTone in ['glass', 'bell', 'pulse']
+        && data.autoSpeakReplies is bool
+        && data.paVoiceName is string && data.paVoiceName in ['Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir']
+        && data.updatedAt is timestamp;
+    }
+
+    // Per-user private scheduled work blocks
+    match /users/{userId}/events/{eventId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedOwner(userId) && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId)
+        && isValidEvent(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId)
+        && isValidEvent(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'date', 'startTime', 'endTime', 'category',
+          'priority', 'status', 'notes', 'reminderMinutes',
+          'snoozedUntil', 'notifiedKey', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(eventId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Per-user private AI PA conversation history
+    match /users/{userId}/messages/{messageId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isVerifiedOwner(userId) && isValidId(userId)
+        && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId)
+        && isValidMessage(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(messageId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Per-user private preferences
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(settingId)
+        && settingId == 'preferences'
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(settingId)
+        && settingId == 'preferences'
+        && isValidSettings(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(settingId)
+        && settingId == 'preferences'
+        && isValidSettings(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'timezone', 'workingHoursStart', 'workingHoursEnd',
+          'defaultReminderMinutes', 'browserNotificationsEnabled', 'soundEnabled',
+          'chimeTone', 'autoSpeakReplies', 'paVoiceName', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}
